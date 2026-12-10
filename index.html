@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>バスケ得点カウンター（4〜18番）</title>
+  <meta name="description" content="4番から18番までの背番号タップで1点ずつ加算できる、自チーム・相手チーム対応のバスケットボール得点カウンター" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="バスケ得点" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23f97316'/%3E%3Cpath d='M12 32h40M32 12v40M18 18c8 8 8 20 0 28M46 18c-8 8-8 20 0 28' stroke='%230f172a' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      font-family: 'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+    }
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes popScore {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop {
+      animation: popScore 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) scale(0.95); }
+      100% { opacity: 0; transform: translateY(-22px) scale(1.1); }
+    }
+    .float-plus {
+      animation: floatUp 480ms ease-out forwards;
+      pointer-events: none;
+    }
+    .player-tap:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Sticky Scoreboard Header -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-lg border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 py-3">
+      <!-- Top Row: Title & Utility Controls -->
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-orange-500/20 text-orange-400 shrink-0" aria-hidden="true">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M4.93 4.93l14.14 14.14"></path>
+              <path d="M19.07 4.93L4.93 19.07"></path>
+              <path d="M2 12h20"></path>
+            </svg>
+          </span>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">バスケ得点カウンター</h1>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            id="btn-sound"
+            type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+            aria-pressed="false"
+            title="タップ音のオン/オフ"
+          >
+            <svg id="icon-sound-off" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+            <svg id="icon-sound-on" class="w-3.5 h-3.5 hidden text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span class="hidden sm:inline" id="sound-label">音OFF</span>
+          </button>
+
+          <button
+            id="btn-undo"
+            type="button"
+            disabled
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-100 border border-slate-700 transition"
+            title="直前の入力を取り消す"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7v6h6"></path>
+              <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+            </svg>
+            <span>1つ戻す</span>
+          </button>
+
+          <button
+            id="btn-reset"
+            type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-rose-900/70 hover:text-rose-200 hover:border-rose-700 text-slate-300 border border-slate-700 transition"
+            title="点数をリセット"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>リセット</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scoreboard Cards -->
+      <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4 bg-slate-800/90 rounded-2xl p-2.5 sm:p-3.5 border border-slate-700/80">
+        <!-- Home Team Total -->
+        <div class="flex flex-col items-center justify-center rounded-xl bg-gradient-to-b from-orange-500/20 to-orange-600/5 border border-orange-500/35 px-2 py-2 sm:py-2.5">
+          <div class="flex items-center gap-1.5 max-w-full">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span>
+            <input
+              id="input-home-name"
+              type="text"
+              value="自チーム"
+              maxlength="16"
+              aria-label="自チーム名"
+              class="w-24 sm:w-36 bg-transparent text-center text-xs sm:text-sm font-bold text-orange-200 focus:text-white focus:bg-slate-900/60 focus:outline-none focus:ring-1 focus:ring-orange-400 rounded px-1 py-0.5 truncate"
+            />
+          </div>
+          <div class="flex items-baseline gap-1 mt-0.5">
+            <span id="total-home" class="text-4xl sm:text-5xl font-black tracking-tight text-white tabular-nums leading-none">0</span>
+            <span class="text-xs sm:text-sm font-semibold text-orange-300">点</span>
+          </div>
+        </div>
+
+        <!-- Center VS & Diff -->
+        <div class="flex flex-col items-center justify-center px-1">
+          <span class="text-[11px] font-extrabold tracking-widest text-slate-400">VS</span>
+          <span id="score-diff" class="mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-700/80 text-slate-300 tabular-nums whitespace-nowrap">
+            同点
+          </span>
+        </div>
+
+        <!-- Away Team Total -->
+        <div class="flex flex-col items-center justify-center rounded-xl bg-gradient-to-b from-blue-500/20 to-blue-600/5 border border-blue-500/35 px-2 py-2 sm:py-2.5">
+          <div class="flex items-center gap-1.5 max-w-full">
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span>
+            <input
+              id="input-away-name"
+              type="text"
+              value="相手チーム"
+              maxlength="16"
+              aria-label="相手チーム名"
+              class="w-24 sm:w-36 bg-transparent text-center text-xs sm:text-sm font-bold text-blue-200 focus:text-white focus:bg-slate-900/60 focus:outline-none focus:ring-1 focus:ring-blue-400 rounded px-1 py-0.5 truncate"
+            />
+          </div>
+          <div class="flex items-baseline gap-1 mt-0.5">
+            <span id="total-away" class="text-4xl sm:text-5xl font-black tracking-tight text-white tabular-nums leading-none">0</span>
+            <span class="text-xs sm:text-sm font-semibold text-blue-300">点</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Team Switcher Tabs -->
+      <div class="grid grid-cols-2 gap-2 mt-2.5 lg:hidden" role="tablist" aria-label="表示チームの切り替え">
+        <button
+          id="tab-home"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-orange-500 text-white shadow-sm"
+        >
+          <span id="tab-home-label" class="truncate">自チーム</span>
+          <span class="text-xs bg-black/20 px-2 py-0.5 rounded-full tabular-nums" id="tab-home-score">0点</span>
+        </button>
+        <button
+          id="tab-away"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700"
+        >
+          <span id="tab-away-label" class="truncate">相手チーム</span>
+          <span class="text-xs bg-black/25 px-2 py-0.5 rounded-full tabular-nums" id="tab-away-score">0点</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content: Player Grids (4 to 18) -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 py-4 sm:py-5">
+    <!-- Brief Usage Hint + Last Action Status -->
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5 text-xs sm:text-sm text-slate-600">
+      <p class="flex items-center gap-1.5">
+        <span class="inline-block w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+        <span>背番号（4〜18）をタップすると <strong>+1点</strong> 加算されます。右端の <strong>−</strong> で1点減らせます。</span>
+      </p>
+      <div id="last-action" class="text-xs font-medium text-slate-500 bg-white px-2.5 py-1 rounded-full border border-slate-200 shadow-sm hidden">
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+      <!-- Home Team Section -->
+      <section
+        id="panel-home"
+        aria-labelledby="heading-home"
+        class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"
+      >
+        <div class="flex items-center justify-between px-4 py-3 bg-orange-50/90 border-b border-orange-200/80">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3 h-3 rounded-full bg-orange-500 shrink-0"></span>
+            <h2 id="heading-home" class="text-base font-extrabold text-slate-900 truncate">自チーム</h2>
+            <span class="text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full shrink-0">4〜18番</span>
+          </div>
+          <div class="flex items-baseline gap-1 shrink-0">
+            <span class="text-xs font-semibold text-slate-500">合計</span>
+            <span id="panel-total-home" class="text-xl font-black text-orange-600 tabular-nums">0</span>
+            <span class="text-xs font-bold text-slate-600">点</span>
+          </div>
+        </div>
+        <div id="grid-home" class="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- Away Team Section -->
+      <section
+        id="panel-away"
+        aria-labelledby="heading-away"
+        class="hidden lg:block bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"
+      >
+        <div class="flex items-center justify-between px-4 py-3 bg-blue-50/90 border-b border-blue-200/80">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-3 h-3 rounded-full bg-blue-600 shrink-0"></span>
+            <h2 id="heading-away" class="text-base font-extrabold text-slate-900 truncate">相手チーム</h2>
+            <span class="text-xs font-medium text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full shrink-0">4〜18番</span>
+          </div>
+          <div class="flex items-baseline gap-1 shrink-0">
+            <span class="text-xs font-semibold text-slate-500">合計</span>
+            <span id="panel-total-away" class="text-xl font-black text-blue-600 tabular-nums">0</span>
+            <span class="text-xs font-bold text-slate-600">点</span>
+          </div>
+        </div>
+        <div id="grid-away" class="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- In-page Reset Confirmation Modal -->
+  <div
+    id="reset-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reset-modal-title"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 border border-slate-200">
+      <h3 id="reset-modal-title" class="text-lg font-bold text-slate-900">点数をリセットしますか？</h3>
+      <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+        両チームの4〜18番すべての得点と合計点が 0 点に戻ります。
+      </p>
+      <div class="mt-5 flex items-center justify-end gap-2">
+        <button
+          id="btn-reset-cancel"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+        >
+          キャンセル
+        </button>
+        <button
+          id="btn-reset-confirm"
+          type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition"
+        >
+          リセットする
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'bball_score_4_18_v1';
+      const PLAYER_NUMBERS = Array.from({ length: 15 }, (_, i) => i + 4); // 4..18
+
+      function createInitialScores() {
+        const scores = {};
+        for (const n of PLAYER_NUMBERS) scores[n] = 0;
+        return scores;
+      }
+
+      function defaultState() {
+        return {
+          teamNames: { home: '自チーム', away: '相手チーム' },
+          scores: {
+            home: createInitialScores(),
+            away: createInitialScores()
+          },
+          history: [],
+          activeTab: 'home',
+          soundEnabled: false
+        };
+      }
+
+      let state = loadState();
+      let audioCtx = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const parsed = JSON.parse(raw);
+          const base = defaultState();
+          if (parsed && parsed.teamNames) {
+            base.teamNames.home = String(parsed.teamNames.home || '自チーム').slice(0, 16);
+            base.teamNames.away = String(parsed.teamNames.away || '相手チーム').slice(0, 16);
+          }
+          if (parsed && parsed.scores) {
+            for (const team of ['home', 'away']) {
+              for (const n of PLAYER_NUMBERS) {
+                const v = Number(parsed.scores[team]?.[n]);
+                base.scores[team][n] = Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+              }
+            }
+          }
+          if (Array.isArray(parsed?.history)) {
+            base.history = parsed.history.slice(-100);
+          }
+          if (parsed?.activeTab === 'away') {
+            base.activeTab = 'away';
+          }
+          if (typeof parsed?.soundEnabled === 'boolean') {
+            base.soundEnabled = parsed.soundEnabled;
+          }
+          return base;
+        } catch {
+          return defaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          // Ignore storage quota or sandbox restrictions
+        }
+      }
+
+      function playTapSound(delta) {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!audioCtx) audioCtx = new AudioContextClass();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(delta > 0 ? 740 : 380, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.08);
+        } catch {
+          // Ignore audio errors
+        }
+      }
+
+      function getTeamTotal(team) {
+        return PLAYER_NUMBERS.reduce((sum, n) => sum + (state.scores[team][n] || 0), 0);
+      }
+
+      // DOM References
+      const els = {
+        inputHomeName: document.getElementById('input-home-name'),
+        inputAwayName: document.getElementById('input-away-name'),
+        totalHome: document.getElementById('total-home'),
+        totalAway: document.getElementById('total-away'),
+        panelTotalHome: document.getElementById('panel-total-home'),
+        panelTotalAway: document.getElementById('panel-total-away'),
+        headingHome: document.getElementById('heading-home'),
+        headingAway: document.getElementById('heading-away'),
+        scoreDiff: document.getElementById('score-diff'),
+        tabHome: document.getElementById('tab-home'),
+        tabAway: document.getElementById('tab-away'),
+        tabHomeLabel: document.getElementById('tab-home-label'),
+        tabAwayLabel: document.getElementById('tab-away-label'),
+        tabHomeScore: document.getElementById('tab-home-score'),
+        tabAwayScore: document.getElementById('tab-away-score'),
+        panelHome: document.getElementById('panel-home'),
+        panelAway: document.getElementById('panel-away'),
+        gridHome: document.getElementById('grid-home'),
+        gridAway: document.getElementById('grid-away'),
+        btnUndo: document.getElementById('btn-undo'),
+        btnReset: document.getElementById('btn-reset'),
+        btnSound: document.getElementById('btn-sound'),
+        iconSoundOff: document.getElementById('icon-sound-off'),
+        iconSoundOn: document.getElementById('icon-sound-on'),
+        soundLabel: document.getElementById('sound-label'),
+        lastAction: document.getElementById('last-action'),
+        resetModal: document.getElementById('reset-modal'),
+        btnResetCancel: document.getElementById('btn-reset-cancel'),
+        btnResetConfirm: document.getElementById('btn-reset-confirm')
+      };
+
+      function buildPlayerGrid(team, container) {
+        const isHome = team === 'home';
+        const ringClass = isHome ? 'focus-visible:ring-orange-500' : 'focus-visible:ring-blue-500';
+        const fragment = document.createDocumentFragment();
+
+        for (const num of PLAYER_NUMBERS) {
+          const card = document.createElement('div');
+          card.className = 'relative flex items-stretch rounded-xl border border-slate-200 bg-slate-50/70 shadow-xs overflow-hidden transition-colors';
+          card.dataset.cardTeam = team;
+          card.dataset.cardNum = String(num);
+
+          // Main tappable area: Jersey Number + Player Total Score side-by-side
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.dataset.action = 'add';
+          addBtn.dataset.team = team;
+          addBtn.dataset.num = String(num);
+          addBtn.setAttribute('aria-label', `${isHome ? '自チーム' : '相手チーム'} ${num}番に1点加算`);
+          addBtn.className = `player-tap flex-1 flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2.5 sm:py-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset ${ringClass}`;
+
+          const badge = document.createElement('span');
+          badge.dataset.role = 'badge';
+          badge.className = 'inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-lg sm:text-xl font-black tabular-nums shrink-0 transition-colors';
+          badge.textContent = String(num);
+
+          const scoreWrap = document.createElement('div');
+          scoreWrap.className = 'flex items-baseline justify-end gap-0.5 min-w-[3.2rem] pr-1';
+
+          const scoreVal = document.createElement('span');
+          scoreVal.dataset.role = 'score';
+          scoreVal.className = 'text-2xl sm:text-3xl font-black tabular-nums leading-none';
+          scoreVal.textContent = '0';
+
+          const scoreUnit = document.createElement('span');
+          scoreUnit.className = 'text-[11px] font-bold text-slate-400';
+          scoreUnit.textContent = '点';
+
+          scoreWrap.appendChild(scoreVal);
+          scoreWrap.appendChild(scoreUnit);
+          addBtn.appendChild(badge);
+          addBtn.appendChild(scoreWrap);
+
+          // Minus 1 button on the right edge
+          const subBtn = document.createElement('button');
+          subBtn.type = 'button';
+          subBtn.dataset.action = 'sub';
+          subBtn.dataset.team = team;
+          subBtn.dataset.num = String(num);
+          subBtn.setAttribute('aria-label', `${num}番の得点を1点減らす`);
+          subBtn.title = '1点減らす';
+          subBtn.className = 'w-9 sm:w-10 flex items-center justify-center border-l border-slate-200/90 bg-white/80 hover:bg-slate-100 active:bg-slate-200 text-slate-500 hover:text-slate-800 disabled:opacity-30 disabled:cursor-not-allowed transition text-base font-bold shrink-0';
+          subBtn.textContent = '−';
+
+          card.appendChild(addBtn);
+          card.appendChild(subBtn);
+          fragment.appendChild(card);
+        }
+
+        container.innerHTML = '';
+        container.appendChild(fragment);
+      }
+
+      function renderPlayerCard(team, num) {
+        const score = state.scores[team][num] || 0;
+        const container = team === 'home' ? els.gridHome : els.gridAway;
+        const card = container.querySelector(`[data-card-team="${team}"][data-card-num="${num}"]`);
+        if (!card) return;
+
+        const isHome = team === 'home';
+        const badge = card.querySelector('[data-role="badge"]');
+        const scoreVal = card.querySelector('[data-role="score"]');
+        const subBtn = card.querySelector('[data-action="sub"]');
+
+        scoreVal.textContent = String(score);
+        subBtn.disabled = score <= 0;
+
+        if (score > 0) {
+          card.className = isHome
+            ? 'relative flex items-stretch rounded-xl border border-orange-300 bg-orange-50/60 shadow-xs overflow-hidden transition-colors'
+            : 'relative flex items-stretch rounded-xl border border-blue-300 bg-blue-50/60 shadow-xs overflow-hidden transition-colors';
+          badge.className = isHome
+            ? 'inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-lg sm:text-xl font-black tabular-nums shrink-0 transition-colors bg-orange-500 text-white shadow-xs'
+            : 'inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-lg sm:text-xl font-black tabular-nums shrink-0 transition-colors bg-blue-600 text-white shadow-xs';
+          scoreVal.className = isHome
+            ? 'text-2xl sm:text-3xl font-black tabular-nums leading-none text-orange-700'
+            : 'text-2xl sm:text-3xl font-black tabular-nums leading-none text-blue-700';
+        } else {
+          card.className = 'relative flex items-stretch rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white shadow-xs overflow-hidden transition-colors';
+          badge.className = isHome
+            ? 'inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-lg sm:text-xl font-black tabular-nums shrink-0 transition-colors bg-orange-100 text-orange-700'
+            : 'inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-lg sm:text-xl font-black tabular-nums shrink-0 transition-colors bg-blue-100 text-blue-700';
+          scoreVal.className = 'text-2xl sm:text-3xl font-black tabular-nums leading-none text-slate-400';
+        }
+      }
+
+      function spawnPlusEffect(team, num, delta) {
+        const container = team === 'home' ? els.gridHome : els.gridAway;
+        const card = container.querySelector(`[data-card-team="${team}"][data-card-num="${num}"]`);
+        if (!card) return;
+
+        const scoreVal = card.querySelector('[data-role="score"]');
+        if (scoreVal) {
+          scoreVal.classList.remove('animate-pop');
+          void scoreVal.offsetWidth;
+          scoreVal.classList.add('animate-pop');
+        }
+
+        const floater = document.createElement('span');
+        floater.className = `float-plus absolute right-12 top-1.5 text-xs font-black px-1.5 py-0.5 rounded-full shadow-xs ${
+          delta > 0
+            ? (team === 'home' ? 'bg-orange-500 text-white' : 'bg-blue-600 text-white')
+            : 'bg-slate-700 text-white'
+        }`;
+        floater.textContent = delta > 0 ? '+1' : '−1';
+        card.appendChild(floater);
+        setTimeout(() => floater.remove(), 500);
+      }
+
+      function renderTotalsAndMeta(animateTeam = null) {
+        const homeTotal = getTeamTotal('home');
+        const awayTotal = getTeamTotal('away');
+
+        els.totalHome.textContent = String(homeTotal);
+        els.totalAway.textContent = String(awayTotal);
+        els.panelTotalHome.textContent = String(homeTotal);
+        els.panelTotalAway.textContent = String(awayTotal);
+        els.tabHomeScore.textContent = `${homeTotal}点`;
+        els.tabAwayScore.textContent = `${awayTotal}点`;
+
+        if (animateTeam === 'home') {
+          els.totalHome.classList.remove('animate-pop');
+          void els.totalHome.offsetWidth;
+          els.totalHome.classList.add('animate-pop');
+        } else if (animateTeam === 'away') {
+          els.totalAway.classList.remove('animate-pop');
+          void els.totalAway.offsetWidth;
+          els.totalAway.classList.add('animate-pop');
+        }
+
+        const diff = homeTotal - awayTotal;
+        if (diff === 0) {
+          els.scoreDiff.textContent = '同点';
+          els.scoreDiff.className = 'mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-700/80 text-slate-300 tabular-nums whitespace-nowrap';
+        } else if (diff > 0) {
+          els.scoreDiff.textContent = `+${diff} リード`;
+          els.scoreDiff.className = 'mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500/25 text-orange-300 border border-orange-500/40 tabular-nums whitespace-nowrap';
+        } else {
+          els.scoreDiff.textContent = `${diff}`;
+          els.scoreDiff.className = 'mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/25 text-blue-300 border border-blue-500/40 tabular-nums whitespace-nowrap';
+        }
+
+        // Team names sync
+        const homeName = state.teamNames.home || '自チーム';
+        const awayName = state.teamNames.away || '相手チーム';
+        els.headingHome.textContent = homeName;
+        els.headingAway.textContent = awayName;
+        els.tabHomeLabel.textContent = homeName;
+        els.tabAwayLabel.textContent = awayName;
+
+        // Undo button & last action pill
+        els.btnUndo.disabled = state.history.length === 0;
+        if (state.history.length > 0) {
+          const last = state.history[state.history.length - 1];
+          const tName = last.team === 'home' ? homeName : awayName;
+          const sign = last.delta > 0 ? '+1点' : '−1点';
+          els.lastAction.textContent = `直前: ${tName} #${last.num} (${sign})`;
+          els.lastAction.classList.remove('hidden');
+        } else {
+          els.lastAction.classList.add('hidden');
+        }
+
+        // Sound button UI
+        els.btnSound.setAttribute('aria-pressed', String(state.soundEnabled));
+        els.iconSoundOn.classList.toggle('hidden', !state.soundEnabled);
+        els.iconSoundOff.classList.toggle('hidden', state.soundEnabled);
+        els.soundLabel.textContent = state.soundEnabled ? '音ON' : '音OFF';
+      }
+
+      function renderTabs() {
+        const isHome = state.activeTab === 'home';
+        els.tabHome.setAttribute('aria-selected', String(isHome));
+        els.tabAway.setAttribute('aria-selected', String(!isHome));
+
+        if (isHome) {
+          els.tabHome.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-orange-500 text-white shadow-sm';
+          els.tabAway.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700';
+          els.panelHome.classList.remove('hidden');
+          els.panelHome.classList.add('block');
+          els.panelAway.classList.add('hidden', 'lg:block');
+          els.panelAway.classList.remove('block');
+        } else {
+          els.tabAway.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-blue-600 text-white shadow-sm';
+          els.tabHome.className = 'flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-bold transition bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700';
+          els.panelAway.classList.remove('hidden');
+          els.panelAway.classList.add('block');
+          els.panelHome.classList.add('hidden', 'lg:block');
+          els.panelHome.classList.remove('block');
+        }
+      }
+
+      function renderAll() {
+        els.inputHomeName.value = state.teamNames.home;
+        els.inputAwayName.value = state.teamNames.away;
+        for (const team of ['home', 'away']) {
+          for (const num of PLAYER_NUMBERS) {
+            renderPlayerCard(team, num);
+          }
+        }
+        renderTotalsAndMeta();
+        renderTabs();
+      }
+
+      function updateScore(team, num, delta, recordHistory = true) {
+        const current = state.scores[team][num] || 0;
+        const next = current + delta;
+        if (next < 0) return;
+
+        state.scores[team][num] = next;
+        if (recordHistory) {
+          state.history.push({ team, num, delta });
+          if (state.history.length > 100) state.history.shift();
+        }
+        saveState();
+        playTapSound(delta);
+        renderPlayerCard(team, num);
+        renderTotalsAndMeta(team);
+        spawnPlusEffect(team, num, delta);
+      }
+
+      function handleGridClick(e) {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const team = btn.dataset.team;
+        const num = Number(btn.dataset.num);
+        if (!team || !Number.isFinite(num)) return;
+
+        if (action === 'add') {
+          updateScore(team, num, 1, true);
+        } else if (action === 'sub') {
+          updateScore(team, num, -1, true);
+        }
+      }
+
+      function handleUndo() {
+        if (state.history.length === 0) return;
+        const last = state.history.pop();
+        updateScore(last.team, last.num, -last.delta, false);
+      }
+
+      function openResetModal() {
+        els.resetModal.classList.remove('hidden');
+        els.resetModal.classList.add('flex');
+        els.btnResetConfirm.focus();
+      }
+
+      function closeResetModal() {
+        els.resetModal.classList.add('hidden');
+        els.resetModal.classList.remove('flex');
+      }
+
+      function confirmReset() {
+        state.scores.home = createInitialScores();
+        state.scores.away = createInitialScores();
+        state.history = [];
+        saveState();
+        renderAll();
+        closeResetModal();
+      }
+
+      // Initialize DOM
+      buildPlayerGrid('home', els.gridHome);
+      buildPlayerGrid('away', els.gridAway);
+      renderAll();
+
+      // Event Listeners
+      els.gridHome.addEventListener('click', handleGridClick);
+      els.gridAway.addEventListener('click', handleGridClick);
+      els.btnUndo.addEventListener('click', handleUndo);
+
+      els.btnSound.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveState();
+        renderTotalsAndMeta();
+        if (state.soundEnabled) playTapSound(1);
+      });
+
+      els.tabHome.addEventListener('click', () => {
+        state.activeTab = 'home';
+        saveState();
+        renderTabs();
+      });
+
+      els.tabAway.addEventListener('click', () => {
+        state.activeTab = 'away';
+        saveState();
+        renderTabs();
+      });
+
+      els.inputHomeName.addEventListener('input', (e) => {
+        state.teamNames.home = e.target.value.trim() || '自チーム';
+        saveState();
+        renderTotalsAndMeta();
+      });
+
+      els.inputAwayName.addEventListener('input', (e) => {
+        state.teamNames.away = e.target.value.trim() || '相手チーム';
+        saveState();
+        renderTotalsAndMeta();
+      });
+
+      els.btnReset.addEventListener('click', openResetModal);
+      els.btnResetCancel.addEventListener('click', closeResetModal);
+      els.btnResetConfirm.addEventListener('click', confirmReset);
+      els.resetModal.addEventListener('click', (e) => {
+        if (e.target === els.resetModal) closeResetModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !els.resetModal.classList.contains('hidden')) {
+          closeResetModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
